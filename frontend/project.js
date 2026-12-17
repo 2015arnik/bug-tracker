@@ -24,7 +24,7 @@ const copyBtn = document.getElementById("copy-btn");
 const projectId = getParam("id");
 let selectedMember = null;
 
-function renderMember(member, isLead, userId) {
+function renderMember(member) {
     const card = memberCard.content.cloneNode(true);
     const section = card.querySelector(".member-card");
     const resetButton = card.querySelector(".member-reset");
@@ -34,12 +34,12 @@ function renderMember(member, isLead, userId) {
     card.querySelector(".member-email").textContent = member.email;
     card.querySelector(".member-role").textContent = roleNames[member.role];
 
-    if (member.role !== "LEAD" && isLead && member.user_id !== userId) {
+    if (member.can_reset_password) {
         resetButton.hidden = false;
         resetButton.addEventListener("click", () => {
             if (resetConfirm.disabled) return;
             selectedMember = member;
-            resetText.textContent = member.full_name + "получит новый временный пароль. Старый перестанет работать."
+            resetText.textContent = member.full_name + " получит новый временный пароль. Старый перестанет работать.";
             resetDialog.showModal();
         });
     }
@@ -140,7 +140,7 @@ async function start() {
         const members = await apiRequest("GET", path + "/members");
         const modules = await apiRequest("GET", path + "/modules");
         membersCount.textContent = "Участников: " + members.length;
-        members.forEach((member) => renderMember(member, isLead, app.user.id));
+        members.forEach(renderMember);
         moduleEmpty.hidden = modules.length !== 0;
         modules.forEach(renderModule);
         content.hidden = false;

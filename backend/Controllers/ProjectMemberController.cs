@@ -83,6 +83,7 @@ public class ProjectMemberController : ControllerBase {
     }
 
     [HttpPost("{projectId:guid}/members/{memberId:guid}/reset-password")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<ResetPasswordResponseDto>> ResetPassword(
         [FromRoute] Guid projectId,
         [FromRoute] Guid memberId,
@@ -109,9 +110,6 @@ public class ProjectMemberController : ControllerBase {
             return NotFound();
         }
         catch (ProjectAccessDeniedException) {
-            return Forbid();
-        }
-        catch (AuthUserConflictException) {
             return Forbid();
         }
     }

@@ -56,16 +56,7 @@ public class UserAccountService {
 
     }
 
-    public async Task<string> ResetPasswordAsync(
-        Guid userId,
-        CancellationToken cancellationToken
-    ) {
-        //TODO(переделать) ФИКС УЯЗВИМОСТЬ
-        throw new AuthUserConflictException();
-
-        var user = await _context.Users
-            .SingleAsync(user => user.Id == userId, cancellationToken);
-
+    public string ResetPassword(UserEntity user) {
         var temporaryPassword = GenerateTemporaryPassword();
 
         user.PasswordHash = _passwordHasher.HashPassword(user, temporaryPassword);

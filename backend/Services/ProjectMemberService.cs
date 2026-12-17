@@ -133,11 +133,13 @@ public class ProjectMemberService : IProjectMemberService {
         Guid actorId,
         CancellationToken cancellationToken
     ) {
-        await _projectAccessService.EnsureMemberAsync(
+        var actorMembership = await _projectAccessService.EnsureMemberAsync(
             actorId,
             projectId,
             cancellationToken
         );
+        var isLead = actorMembership.Role == ProjectRole.LEAD;
+        var resettableMembers = GetResettableMembers(projectId, actorId);
 
         return await _context.ProjectMembers
             .AsNoTracking()
@@ -151,7 +153,8 @@ public class ProjectMemberService : IProjectMemberService {
                 FullName = member.User.FullName,
                 Email = member.User.Email,
                 Role = member.Role,
-                AddedAt = member.AddedAt
+                AddedAt = member.AddedAt,
+                CanResetPassword = isLead && resettableMembers.Any(candidate => candidate.Id == member.Id)
             })
             .ToListAsync(cancellationToken);
     }
@@ -169,25 +172,43 @@ public class ProjectMemberService : IProjectMemberService {
             cancellationToken
         );
 
-        var member = await _context.ProjectMembers
-            .AsNoTracking()
-            .SingleOrDefaultAsync(member => member.Id == memberId && member.ProjectId == projectId);
-
-        if (member is null) {
+        var memberUserId = await _context.ProjectMembers
+            .Where(member => member.Id == memberId && member.ProjectId == projectId)
+            .Select(member => (Guid?)member.UserId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (memberUserId is null) {
             throw new ProjectMemberNotFoundException();
         }
 
-        var temporaryPassword = await _userAccountService.ResetPasswordAsync(
-            member.UserId,
-            cancellationToken
-        );
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        // A new membership must acquire a foreign-key lock on this user before it can commit.
+        var user = await _context.Users
+            .FromSqlInterpolated($"""SELECT * FROM users WHERE "Id" = {memberUserId.Value} FOR UPDATE""")
+            .SingleAsync(cancellationToken);
+        if (!await GetResettableMembers(projectId, actorId)
+            .AnyAsync(member => member.Id == memberId, cancellationToken)) {
+            throw new ProjectAccessDeniedException();
+        }
 
+        var temporaryPassword = _userAccountService.ResetPassword(user);
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return new ResetPasswordResponseDto {
             TemporaryPassword = temporaryPassword
         };
     }
+
+    private IQueryable<ProjectMemberEntity> GetResettableMembers(Guid projectId, Guid actorId) {
+        // Passwords belong to the account, so a project lead can only reset an account scoped to this project.
+        return _context.ProjectMembers.Where(member =>
+            member.ProjectId == projectId &&
+            member.UserId != actorId &&
+            (member.Role == ProjectRole.DEVELOPER || member.Role == ProjectRole.TESTER) &&
+            !member.User.ProjectMemberships.Any(other => other.ProjectId != projectId)
+        );
+    }
+
     private static string GetRoleDisplayName(ProjectRole role) {
         return role switch {
             ProjectRole.DEVELOPER => "Разработчик",

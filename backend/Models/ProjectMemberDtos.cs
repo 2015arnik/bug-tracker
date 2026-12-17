@@ -37,6 +37,7 @@ public class MemberListItemResponseDto {
     public string Email { get; set; } = string.Empty;
     public ProjectRole Role { get; set; }
     public DateTime AddedAt { get; set; }
+    public bool CanResetPassword { get; set; }
 }
 
 public class ResetPasswordResponseDto {
