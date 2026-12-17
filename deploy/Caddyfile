@@ -1,0 +1,19 @@
+{$SITE_ADDRESS}
+
+encode zstd gzip
+
+request_body {
+	max_size 25MB
+}
+
+@api path /api /api/*
+handle @api {
+	reverse_proxy backend:8080
+}
+
+handle {
+	root * /srv/frontend
+	file_server {
+		index login.html
+	}
+}
